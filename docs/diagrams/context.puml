@@ -1,36 +1,49 @@
 @startuml Stockio_Context
 left to right direction
-skinparam componentStyle rectangle
+
+title Stockio — контекст системы
+
+skinparam backgroundColor #F8FAFC
 skinparam shadowing false
-
-title Stockio — system context
-
-actor "Студент / разработчик" as developer
-actor "Преподаватель" as teacher
-rectangle "Stockio service\nGo process" as stockio {
-  component "Use case\nregistration · heartbeat · HOLD" as service
-  component "Kafka adapter\nproducer + consumer" as adapter
-  component "HTTP health\nGET /health" as health
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ArrowColor #475569
+skinparam ArrowThickness 1.5
+skinparam packageStyle rectangle
+skinparam rectangle {
+  RoundCorner 14
+  BorderColor #64748B
+  FontColor #0F172A
 }
-rectangle "Учебная платформа" as platform
-queue "Kafka broker\nomsu.7bits.it:9094" as kafka
-rectangle "Источник рыночных данных" as market
+skinparam actor {
+  BorderColor #475569
+  FontColor #0F172A
+}
+skinparam queue {
+  BorderColor #B45309
+  BackgroundColor #FEF3C7
+  FontColor #78350F
+}
 
-developer --> stockio : задает env и запускает
-developer --> health : проверяет HTTP-доступность
-teacher --> platform : выдает настройки и темы
+actor "Студент /\nразработчик" as developer
+actor "Преподаватель" as teacher
+rectangle "Источник\nрыночных данных" as market #E0F2FE
+rectangle "Учебная\nплатформа" as platform #EDE9FE
+queue "Kafka broker\nomsu.7bits.it:9094" as kafka
+rectangle "Stockio\nGo-сервис" as stockio #DCFCE7
+
+teacher --> platform : выдает доступы\nи настраивает запуск
 market --> platform : рыночные данные
-platform --> kafka : свечи и результаты обработки
-kafka --> platform : регистрация, heartbeat, рекомендации
-kafka --> adapter : свечи и собственные результаты
-adapter --> kafka : регистрация, heartbeat, HOLD
-adapter --> service : события Kafka
-service --> adapter : события для публикации
+platform --> kafka : свечи и результаты
+kafka --> platform : запросы и рекомендации
+kafka --> stockio : свечи и ответы
+stockio --> kafka : регистрация, heartbeat, HOLD
+developer --> stockio : настраивает и запускает
+stockio --> developer : GET /health
 
 note bottom of stockio
-  Стратегия Momentum пока не реализована.
-  На каждую обработанную свечу отправляется HOLD.
-  Реальные торговые заявки не отправляются.
+  В текущей версии сервис отправляет только HOLD.
+  Momentum пока не реализован.
 end note
 
 @enduml
