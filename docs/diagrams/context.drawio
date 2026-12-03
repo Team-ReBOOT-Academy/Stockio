@@ -1,87 +1,61 @@
 <mxfile host="app.diagrams.net" agent="Codex">
   <diagram id="context" name="context">
-    <mxGraphModel dx="2918" dy="860" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="980" math="0" shadow="0">
+    <mxGraphModel dx="1461" dy="886" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1320" pageHeight="1000" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontColor=#F9FAFB;fontSize=22;whiteSpace=wrap;" value="&lt;b&gt;Контекстная схема (C4 Level 1) — Stockio&lt;/b&gt;" vertex="1">
-          <mxGeometry height="45" width="1200" x="30" y="20" as="geometry" />
+          <mxGeometry height="40" width="1260" x="30" y="20" as="geometry" />
         </mxCell>
-        <mxCell id="student" parent="1" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=2;fontSize=15;align=center;verticalAlign=middle;spacing=10;fillColor=#93C5FD;strokeColor=#60A5FA;fontColor=#111827;" value="&lt;b&gt;Студент&lt;/b&gt;&lt;br&gt;[Person]&lt;br&gt;&lt;br&gt;Разработчик и оператор сервиса" vertex="1">
-          <mxGeometry height="125" width="260" x="45" y="130" as="geometry" />
+        <mxCell id="student" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#93C5FD;strokeColor=#60A5FA;strokeWidth=2;fontColor=#111827;fontSize=15;align=center;verticalAlign=middle;spacing=10;" value="&lt;b&gt;Студент / разработчик&lt;/b&gt;&lt;br&gt;[Person]&lt;br&gt;&lt;br&gt;Настраивает и запускает сервис,&lt;br&gt;проверяет его состояние" vertex="1">
+          <mxGeometry height="140" width="250" x="50" y="300" as="geometry" />
         </mxCell>
-        <mxCell id="teacher" parent="1" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=2;fontSize=15;align=center;verticalAlign=middle;spacing=10;fillColor=#8C8496;strokeColor=#A78BFA;fontColor=#FFFFFF;" value="&lt;b&gt;Преподаватель&lt;/b&gt;&lt;br&gt;[External Person]&lt;br&gt;&lt;br&gt;Выдаёт доступ и согласует&lt;br&gt;тему свечей" vertex="1">
-          <mxGeometry height="140" width="280" x="500" y="110" as="geometry" />
+        <mxCell id="teacher" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#8C8496;strokeColor=#736782;strokeWidth=2;fontColor=#FFFFFF;fontSize=15;align=center;verticalAlign=middle;spacing=10;" value="&lt;b&gt;Преподаватель&lt;/b&gt;&lt;br&gt;[External Person]&lt;br&gt;&lt;br&gt;Выдаёт доступ и согласует&lt;br&gt;тему свечей" vertex="1">
+          <mxGeometry height="130" width="250" x="500" y="100" as="geometry" />
         </mxCell>
-        <mxCell id="market" parent="1" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=2;fontSize=15;align=center;verticalAlign=middle;spacing=10;fillColor=#7FB7D9;strokeColor=#38BDF8;fontColor=#111827;" value="&lt;b&gt;Источник рыночных данных&lt;/b&gt;&lt;br&gt;[External System]&lt;br&gt;&lt;br&gt;Передаёт рыночные данные&lt;br&gt;учебной платформе" vertex="1">
-          <mxGeometry height="130" width="290" x="-20" y="350" as="geometry" />
+        <mxCell id="platform" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#8C8496;strokeColor=#736782;strokeWidth=2;fontColor=#FFFFFF;fontSize=15;align=center;verticalAlign=middle;spacing=10;" value="&lt;b&gt;Учебная платформа&lt;/b&gt;&lt;br&gt;[External System]&lt;br&gt;&lt;br&gt;Регистрация аккаунта, управление&lt;br&gt;прогонами и публикация событий" vertex="1">
+          <mxGeometry height="150" width="310" x="950" y="100" as="geometry" />
         </mxCell>
-        <mxCell id="platform" parent="1" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=2;fontSize=15;align=center;verticalAlign=middle;spacing=10;fillColor=#8C8496;strokeColor=#A78BFA;fontColor=#FFFFFF;" value="&lt;b&gt;Учебная платформа&lt;/b&gt;&lt;br&gt;[External System]&lt;br&gt;&lt;br&gt;Управляет регистрацией и прогонами;&lt;br&gt;публикует свечи и обрабатывает&lt;br&gt;события сервиса" vertex="1">
-          <mxGeometry height="180" width="390" x="440" y="320" as="geometry" />
+        <mxCell id="kafka" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#B7791F;strokeColor=#F59E0B;strokeWidth=2;fontColor=#FFFFFF;fontSize=15;align=center;verticalAlign=middle;spacing=10;" value="&lt;b&gt;Kafka брокер&lt;/b&gt;&lt;br&gt;[External System]&lt;br&gt;omsu.7bits.it:9094&lt;br&gt;&lt;br&gt;SASL_SSL · SCRAM-SHA-256" vertex="1">
+          <mxGeometry height="140" width="310" x="950" y="390" as="geometry" />
         </mxCell>
-        <mxCell id="kafka" parent="1" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=2;fontSize=15;align=center;verticalAlign=middle;spacing=10;fillColor=#B7791F;strokeColor=#F59E0B;fontColor=#FFFFFF;" value="&lt;b&gt;Kafka брокер платформы&lt;/b&gt;&lt;br&gt;[External System]&lt;br&gt;omsu.7bits.it:9094&lt;br&gt;&lt;br&gt;SASL_SSL · SCRAM-SHA-256" vertex="1">
-          <mxGeometry height="180" width="360" x="1080" y="310" as="geometry" />
+        <mxCell id="stockio-boundary" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#60A5FA;strokeWidth=3;dashed=1;dashPattern=8 6;fontColor=#93C5FD;fontSize=15;align=left;verticalAlign=top;spacingTop=12;spacingLeft=14;" value="&lt;b&gt;Граница Stockio · локальный Docker-контейнер&lt;/b&gt;" vertex="1">
+          <mxGeometry height="260" width="650" x="450" y="650" as="geometry" />
         </mxCell>
-        <mxCell id="boundary" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#60A5FA;strokeWidth=3;dashed=1;dashPattern=8 6;fontColor=#93C5FD;fontSize=16;align=left;verticalAlign=top;spacingTop=14;spacingLeft=16;" value="&lt;b&gt;Контур сервиса студента · Local / Docker Environment&lt;/b&gt;" vertex="1">
-          <mxGeometry height="250" width="760" x="390" y="650" as="geometry" />
+        <mxCell id="stockio" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#4FA3E0;strokeColor=#60A5FA;strokeWidth=2;fontColor=#0B1220;fontSize=16;align=center;verticalAlign=middle;spacing=10;" value="&lt;b&gt;Stockio&lt;/b&gt;&lt;br&gt;[Software System]&lt;br&gt;&lt;br&gt;Читает свечи, проходит регистрацию,&lt;br&gt;отправляет heartbeat и рекомендацию HOLD.&lt;br&gt;Не выставляет реальные заявки." vertex="1">
+          <mxGeometry height="145" width="370" x="590" y="730" as="geometry" />
         </mxCell>
-        <mxCell id="stockio" parent="1" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=2;fontSize=15;align=center;verticalAlign=middle;spacing=10;fillColor=#4FA3E0;strokeColor=#60A5FA;fontColor=#0B1220;fontSize=16;" value="&lt;b&gt;Stockio&lt;/b&gt;&lt;br&gt;[Software System]&lt;br&gt;&lt;br&gt;Читает свечи, регистрирует аккаунт,&lt;br&gt;отправляет heartbeat и рекомендацию HOLD.&lt;br&gt;Не выставляет реальные заявки." vertex="1">
-          <mxGeometry height="145" width="430" x="555" y="720" as="geometry" />
+        <mxCell id="source" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#7FB7D9;strokeColor=#38BDF8;strokeWidth=2;fontColor=#0B1220;fontSize=15;align=center;verticalAlign=middle;spacing=10;" value="&lt;b&gt;Источник рыночных данных&lt;/b&gt;&lt;br&gt;[External System]&lt;br&gt;&lt;br&gt;Подаёт данные учебной платформе" vertex="1">
+          <mxGeometry height="125" width="270" x="50" y="100" as="geometry" />
         </mxCell>
-        <mxCell id="legend" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1F2937;strokeColor=#475569;fontColor=#F9FAFB;fontSize=13;align=left;verticalAlign=middle;spacing=12;" value="&lt;b&gt;Обозначения&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;font color=&quot;#93C5FD&quot;&gt;●&lt;/font&gt; Person&lt;br&gt;&lt;font color=&quot;#A78BFA&quot;&gt;●&lt;/font&gt; External System&lt;br&gt;&lt;font color=&quot;#60A5FA&quot;&gt;●&lt;/font&gt; Software System&lt;br&gt;&lt;br&gt;Стрелка показывает направление&lt;br&gt;обмена или действия" vertex="1">
-          <mxGeometry height="220" width="260" x="1270" y="650" as="geometry" />
+        <mxCell id="ct1" edge="1" parent="1" source="student" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#60A5FA;strokeWidth=2;fontColor=#F9FAFB;fontSize=12;labelBackgroundColor=#111827;" target="stockio" value="настройка и запуск">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-student" edge="1" parent="1" source="student" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#60A5FA;strokeWidth=2;fontColor=#FFFFFF;fontSize=12;labelBackgroundColor=#111827;" target="stockio" value="настраивает и запускает · Docker">
-          <mxGeometry relative="1" y="5" as="geometry">
-            <mxPoint as="offset" />
+        <mxCell id="ct2" edge="1" parent="1" source="stockio" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#60A5FA;strokeWidth=2;fontColor=#F9FAFB;fontSize=12;labelBackgroundColor=#111827;" target="student" value="GET /health · HTTP / JSON">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ct3" edge="1" parent="1" source="teacher" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#A78BFA;strokeWidth=2;fontColor=#F9FAFB;fontSize=12;labelBackgroundColor=#111827;" target="platform" value="доступы и настройка">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ct4" edge="1" parent="1" source="source" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#38BDF8;strokeWidth=2;fontColor=#F9FAFB;fontSize=12;labelBackgroundColor=#111827;" target="platform" value="рыночные данные">
+          <mxGeometry relative="1" x="-0.0473" as="geometry">
             <Array as="points">
-              <mxPoint x="315" y="195" />
-              <mxPoint x="355" y="195" />
-              <mxPoint x="355" y="775" />
-              <mxPoint x="550" y="775" />
+              <mxPoint x="185" y="290" />
+              <mxPoint x="1070" y="290" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e-health" edge="1" parent="1" source="stockio" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#60A5FA;strokeWidth=2;fontColor=#FFFFFF;fontSize=12;labelBackgroundColor=#111827;" target="student" value="GET /health · HTTP / JSON">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="310" y="845" />
-              <mxPoint x="310" y="270" />
-              <mxPoint x="175" y="270" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e-teacher" edge="1" parent="1" source="teacher" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#A78BFA;strokeWidth=2;fontColor=#FFFFFF;fontSize=12;labelBackgroundColor=#111827;" target="platform" value="доступы · настройка прогона">
+        <mxCell id="ct5" edge="1" parent="1" source="platform" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#A78BFA;strokeWidth=2;fontColor=#F9FAFB;fontSize=12;labelBackgroundColor=#111827;" target="kafka" value="публикует события">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-market" edge="1" parent="1" source="market" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#38BDF8;strokeWidth=2;fontColor=#FFFFFF;fontSize=12;labelBackgroundColor=#111827;" target="platform" value="рыночные данные">
+        <mxCell id="ct6" edge="1" parent="1" source="kafka" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#A78BFA;strokeWidth=2;fontColor=#F9FAFB;fontSize=12;labelBackgroundColor=#111827;" target="platform" value="результаты событий">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-platform-publish" edge="1" parent="1" source="platform" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#A78BFA;strokeWidth=2;fontColor=#FFFFFF;fontSize=12;labelBackgroundColor=#111827;exitY=0;entryY=0;" target="kafka" value="публикует: market.candle.closed&lt;br&gt;account.registration.result&lt;br&gt;strategy.recommendation.result">
+        <mxCell id="ct7" edge="1" parent="1" source="kafka" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#60A5FA;strokeWidth=2;fontColor=#F9FAFB;fontSize=12;labelBackgroundColor=#111827;" target="stockio" value="market.candle.closed&lt;br&gt;JSON · SASL_SSL">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-platform-consume" edge="1" parent="1" source="kafka" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#A78BFA;strokeWidth=2;fontColor=#FFFFFF;fontSize=12;labelBackgroundColor=#111827;exitY=1;entryY=1;" target="platform" value="получает: account.registration.request&lt;br&gt;account.service.heartbeat&lt;br&gt;strategy.recommendation.created">
+        <mxCell id="ct8" edge="1" parent="1" source="stockio" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#60A5FA;strokeWidth=2;fontColor=#F9FAFB;fontSize=12;labelBackgroundColor=#111827;" target="kafka" value="registration.request · heartbeat&lt;br&gt;recommendation.created · JSON">
           <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e-kafka-in" edge="1" parent="1" source="kafka" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#60A5FA;strokeWidth=2;fontColor=#FFFFFF;fontSize=12;labelBackgroundColor=#111827;exitY=0.8;entryY=0.8;" target="stockio" value="свечи и ответы платформы&lt;br&gt;Kafka · JSON">
-          <mxGeometry relative="1" x="0.4773" y="-35" as="geometry">
-            <mxPoint as="offset" />
-            <Array as="points">
-              <mxPoint x="1150" y="535" />
-              <mxPoint x="1150" y="765" />
-              <mxPoint x="990" y="765" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e-kafka-out" edge="1" parent="1" source="stockio" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#60A5FA;strokeWidth=2;fontColor=#FFFFFF;fontSize=12;labelBackgroundColor=#111827;exitY=0.95;entryY=0.95;" target="kafka" value="регистрация · heartbeat · HOLD&lt;br&gt;Kafka · JSON">
-          <mxGeometry relative="1" x="-0.1579" y="30" as="geometry">
-            <mxPoint as="offset" />
-            <Array as="points">
-              <mxPoint x="1000" y="855" />
-              <mxPoint x="1190" y="855" />
-              <mxPoint x="1190" y="535" />
-            </Array>
-          </mxGeometry>
         </mxCell>
       </root>
     </mxGraphModel>

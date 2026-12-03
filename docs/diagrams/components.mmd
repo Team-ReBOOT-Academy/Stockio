@@ -1,33 +1,49 @@
 flowchart LR
-  Env["Environment variables<br/>.env"]
-  Main["cmd/server<br/>composition and lifecycle"]
+  Env["Конфигурация окружения<br/>internal/config<br/>env-переменные"]
+  Developer["Студент / оператор<br/>Person"]
 
-  subgraph Stockio["Stockio process"]
-    Config["internal/config<br/>load and validate"]
-    UseCase["internal/usecases<br/>registration · heartbeat · HOLD"]
-    Ports["internal/ports<br/>KafkaPublisher · KafkaSubscriber"]
-    Models["internal/domain<br/>envelopes and event payloads"]
-    KafkaAdapter["internal/adapters/kafka<br/>franz-go producer and consumer"]
-    Health["internal/adapters/http<br/>GET /health"]
+  subgraph Stockio["Stockio · Clean Architecture"]
+    Main["Composition root<br/>cmd/server<br/>создаёт компоненты и управляет запуском"]
+    subgraph Core["Application core · internal/core"]
+      direction TB
+      UseCases["Сценарии приложения<br/>internal/core/usecases<br/>регистрация · heartbeat · свечи · HOLD"]
+      Health["Health use case<br/>internal/core/usecases<br/>формирует статус сервиса"]
+      Ports["Порты ядра<br/>internal/core/ports<br/>входящие / исходящие контракты"]
+      Domain["Модели ядра<br/>internal/core/domain<br/>события и состояние health"]
+    end
+    KafkaAdapter["Kafka adapter<br/>internal/adapters/kafka<br/>EventPublisher / EventSubscriber"]
+    HTTPAdapter["HTTP adapter<br/>internal/adapters/http<br/>GET /health"]
+    IDAdapter["UUID adapter<br/>internal/adapters/identity<br/>IDGenerator"]
   end
 
-  Broker[("External Kafka broker")]
-  Platform["Teaching platform"]
-  User["Developer / operator"]
+  Kafka["Kafka брокер<br/>omsu.7bits.it:9094<br/>SASL_SSL / SCRAM-SHA-256"]
+  Platform["Учебная платформа<br/>владелец Kafka тем"]
 
-  Env --> Config
-  Main --> Config
-  Main --> UseCase
-  Main --> KafkaAdapter
+  Env --> Main
+  Main --> UseCases
   Main --> Health
-  Config --> UseCase
-  Config --> KafkaAdapter
-  UseCase --> Models
-  UseCase --> Ports
-  Ports -. implemented by .-> KafkaAdapter
-  Platform -->|"candles and result events"| Broker
-  Broker -->|"registration, heartbeat, recommendations"| Platform
-  Broker -->|"candles and own results"| KafkaAdapter
-  KafkaAdapter -->|"registration, heartbeat, HOLD"| Broker
-  KafkaAdapter -->|"decoded events"| UseCase
-  User -->|"HTTP GET /health"| Health
+  Main --> KafkaAdapter
+  Main --> HTTPAdapter
+  Main --> IDAdapter
+  HTTPAdapter -->|HealthStatusProvider| Health
+  Developer -->|GET /health| HTTPAdapter
+  UseCases -->|зависит от интерфейсов| Ports
+  UseCases --> Domain
+  KafkaAdapter -.->|реализует EventPublisher / EventSubscriber| Ports
+  IDAdapter -.->|реализует IDGenerator| Ports
+  KafkaAdapter -->|читает / публикует события| Kafka
+  Platform -->|свечи и ответы| Kafka
+  Kafka -->|запрос регистрации и рекомендации| Platform
+
+  classDef infra fill:#5FA8D3,stroke:#38BDF8,color:#111827,stroke-width:2px;
+  classDef usecase fill:#3FA187,stroke:#34D399,color:#071A16,stroke-width:2px;
+  classDef port fill:#75B99A,stroke:#34D399,color:#111827,stroke-width:2px;
+  classDef domain fill:#E18C4A,stroke:#FB923C,color:#201207,stroke-width:2px;
+  classDef external fill:#8C8496,stroke:#A78BFA,color:#FFFFFF,stroke-width:2px;
+  classDef person fill:#93C5FD,stroke:#60A5FA,color:#111827,stroke-width:2px;
+  class Env,Main,KafkaAdapter,HTTPAdapter,IDAdapter infra;
+  class UseCases,Health usecase;
+  class Ports port;
+  class Domain domain;
+  class Kafka,Platform external;
+  class Developer person;

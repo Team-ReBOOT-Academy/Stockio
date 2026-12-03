@@ -3,23 +3,7 @@
 Stockio — учебный Go-сервис, который подключается к платформе через Kafka. Сейчас он проходит регистрацию, отправляет heartbeat примерно раз в 5 секунд, читает закрытые свечи и публикует одну рекомендацию `HOLD` на каждую полученную свечу. Стратегия Momentum пока не реализована. Реальные торговые заявки сервис не отправляет.
 
 Автор: **Max Burenko**.
-Подробности о границах и устройстве системы — в [описании проекта](docs/project-description.md). Диаграммы: [компоненты](docs/diagrams/components.mmd) и [контекст](docs/diagrams/context.puml).
-
-## Контекст системы
-
-Исходники схем находятся в Git: Mermaid для компонентов и PlantUML для контекста. Контекст системы показан ниже как Mermaid и отображается в GitHub.
-
-```mermaid
-flowchart LR
-  Teacher[Преподаватель] --> Platform[Учебная платформа]
-  Market[Источник данных] --> Platform
-  Platform -->|свечи и результаты| Kafka[(Kafka broker)]
-  Kafka -->|запросы и рекомендации| Platform
-  Kafka -->|свечи и ответы| Stockio[Stockio Go service]
-  Stockio -->|регистрация, heartbeat, HOLD| Kafka
-  Developer[Студент / разработчик] -->|настройка и запуск| Stockio
-  Stockio -->|GET /health| Developer
-```
+Подробности — в [описании проекта](docs/project-description.md). В проекте есть [контекстная схема](docs/diagrams/context.drawio), [крупноузловая компонентная схема](docs/diagrams/components.drawio) и дополнительная C4-схема контейнеров (уровень 2) ([исходник](docs/diagrams/containers.mmd)).
 
 ## План работ
 
@@ -114,13 +98,14 @@ Endpoint возвращает HTTP `200`, `Content-Type: application/json` и п
 ## Структура проекта
 
 ```text
-cmd/server/                    точка сборки и запуска приложения
-internal/config/               загрузка и проверка переменных окружения
-internal/domain/                конверты и модели событий платформы
-internal/ports/                 интерфейсы публикации и чтения Kafka
-internal/usecases/              регистрация, heartbeat, обработка свечей
-internal/adapters/kafka/         Kafka producer и consumer на franz-go
-internal/adapters/http/          HTTP endpoint /health
-docs/project-description.md      актуальное описание архитектуры и поведения
-docs/diagrams/                  контекстная и компонентная диаграммы
+cmd/server/                     composition root и жизненный цикл приложения
+internal/config/                чтение переменных окружения
+internal/core/domain/            модели событий и состояния здоровья
+internal/core/ports/             входящие и исходящие контракты ядра
+internal/core/usecases/          сценарии регистрации, свечей и health
+internal/adapters/kafka/         реализация событийных портов через franz-go
+internal/adapters/http/          HTTP adapter для GET /health
+internal/adapters/identity/      генерация UUID
+docs/project-description.md      описание архитектуры и поведения
+docs/diagrams/                   контекст, компоненты и C4-контейнеры
 ```

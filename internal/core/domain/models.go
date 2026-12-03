@@ -1,14 +1,6 @@
 package domain
 
-import (
-	"encoding/json"
-
-	"github.com/google/uuid"
-)
-
-func GenerateUUID() string {
-	return uuid.New().String()
-}
+import "encoding/json"
 
 type Envelope struct {
 	EventID       string          `json:"eventId"`
@@ -100,4 +92,16 @@ type HeartbeatPayload struct {
 	PublishedRecommendations    int64          `json:"publishedRecommendations"`
 	LastProcessedSequenceNumber *int64         `json:"lastProcessedSequenceNumber"`
 	Metadata                    map[string]any `json:"metadata"`
+}
+
+type ComponentHealth struct {
+	Status  string
+	Details string
+}
+
+type HealthStatus struct {
+	Status     string
+	Service    string
+	Version    string
+	Components map[string]ComponentHealth
 }

@@ -4,20 +4,32 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"sync/atomic"
 	"time"
 
-	"github.com/Team-ReBOOT-Academy/Stockio/internal/config"
-	"github.com/Team-ReBOOT-Academy/Stockio/internal/domain"
-	"github.com/Team-ReBOOT-Academy/Stockio/internal/ports"
+	"github.com/Team-ReBOOT-Academy/Stockio/internal/core/domain"
+	"github.com/Team-ReBOOT-Academy/Stockio/internal/core/ports"
 )
 
+type Config struct {
+	RegistrationResultTopic string
+	RecommendationTopic     string
+	HeartbeatTopic          string
+	AccountSecretKey        string
+	AccountID               string
+	AccountName             string
+	GroupID                 string
+	StrategyID              string
+	StrategyName            string
+	ServiceName             string
+}
+
 type StrategyService struct {
-	cfg                      *config.Config
-	publisher                ports.KafkaPublisher
-	consumer                 ports.KafkaSubscriber
-	logger                   *slog.Logger
+	cfg                      Config
+	publisher                ports.EventPublisher
+	consumer                 ports.EventSubscriber
+	ids                      ports.IDGenerator
+	logger                   ports.Logger
 	startedAt                string
 	instanceID               string
 	processedCandles         atomic.Int64
@@ -25,11 +37,12 @@ type StrategyService struct {
 	lastProcessedSequence    atomic.Int64
 }
 
-func NewStrategyService(cfg *config.Config, pub ports.KafkaPublisher, sub ports.KafkaSubscriber, logger *slog.Logger) *StrategyService {
+func NewStrategyService(cfg Config, pub ports.EventPublisher, sub ports.EventSubscriber, ids ports.IDGenerator, logger ports.Logger) *StrategyService {
 	return &StrategyService{
 		cfg:        cfg,
 		publisher:  pub,
 		consumer:   sub,
+		ids:        ids,
 		logger:     logger,
 		startedAt:  time.Now().UTC().Format(time.RFC3339),
 		instanceID: fmt.Sprintf("instance-%d", time.Now().UnixNano()),
@@ -45,7 +58,7 @@ func (s *StrategyService) Run(ctx context.Context) error {
 		return fmt.Errorf("wait for registration result topic assignment: %w", err)
 	}
 
-	reqID := domain.GenerateUUID()
+	reqID := s.ids.New()
 
 	regPayload := domain.RegistrationRequestPayload{
 		SecretKey:    s.cfg.AccountSecretKey,
@@ -140,7 +153,7 @@ func (s *StrategyService) processCandle(ctx context.Context, env *domain.Envelop
 		return
 	}
 
-	recID := domain.GenerateUUID()
+	recID := s.ids.New()
 	now := time.Now().UTC().Format(time.RFC3339)
 	causationID := env.EventID
 	recPayload := domain.RecommendationPayload{
@@ -224,7 +237,7 @@ func (s *StrategyService) heartbeatLoop(ctx context.Context) {
 			}
 
 			hb := domain.Envelope{
-				EventID:       domain.GenerateUUID(),
+				EventID:       s.ids.New(),
 				EventType:     "account.service.heartbeat",
 				SchemaVersion: "1.0",
 				OccurredAt:    now,

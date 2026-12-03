@@ -1,0 +1,31 @@
+flowchart LR
+  Developer["Студент / разработчик<br/>Person"]
+  Teacher["Преподаватель<br/>Person"]
+
+  subgraph Stockio["Stockio · C4 уровень 2 — контейнеры"]
+    Service["Go strategy service<br/>Container: Go 1.23 · Docker<br/>регистрация · heartbeat · HOLD<br/>HTTP GET /health"]
+  end
+
+  Platform["Учебная платформа<br/>External Software System"]
+  Kafka[("Kafka broker<br/>External Software System")]
+  Market["Источник рыночных данных<br/>External Software System"]
+
+  Developer -->|конфигурирует и запускает| Service
+  Service -->|health status| Developer
+  Teacher -->|выдает доступы и задает поток| Platform
+  Market -->|рыночные данные| Platform
+  Platform -->|свечи и результаты| Kafka
+  Kafka -->|запросы и рекомендации| Platform
+  Kafka -->|market.candle.closed<br/>собственные ответы| Service
+  Service -->|registration.request<br/>heartbeat · recommendation.created| Kafka
+
+  classDef person fill:#F1F5F9,stroke:#64748B,color:#0F172A,stroke-width:1.5px;
+  classDef software fill:#EDE9FE,stroke:#7C3AED,color:#2E1065,stroke-width:1.5px;
+  classDef broker fill:#FEF3C7,stroke:#B45309,color:#78350F,stroke-width:1.5px;
+  classDef app fill:#DCFCE7,stroke:#16A34A,color:#14532D,stroke-width:2px;
+  classDef source fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E,stroke-width:1.5px;
+  class Developer,Teacher person;
+  class Platform software;
+  class Kafka broker;
+  class Service app;
+  class Market source;

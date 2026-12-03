@@ -10,9 +10,11 @@ import (
 	"time"
 
 	httpAdapter "github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/http"
+	"github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/identity"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/kafka"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/config"
-	"github.com/Team-ReBOOT-Academy/Stockio/internal/usecases"
+	"github.com/Team-ReBOOT-Academy/Stockio/internal/core/ports"
+	"github.com/Team-ReBOOT-Academy/Stockio/internal/core/usecases"
 )
 
 const version = "1.0.0"
@@ -22,39 +24,60 @@ func main() {
 		Level: slog.LevelInfo,
 	}))
 
-	cfg, err := config.Load()
+	env, err := config.Load()
 	if err != nil {
 		logger.Error("failed to load config", "error", err)
 		os.Exit(1)
 	}
 
-	kafkaClient, err := kafka.NewClient(cfg, logger)
+	kafkaClient, err := kafka.NewClient(kafka.Config{
+		Brokers:                   env.KafkaBrokers,
+		Username:                  env.KafkaUsername,
+		Password:                  env.KafkaPassword,
+		ConsumerGroupID:           env.KafkaGroupID,
+		CandleTopic:               env.CandleTopic,
+		RegistrationResultTopic:   env.RegistrationResultTopic,
+		RecommendationResultTopic: env.RecommendationResultTopic,
+	}, logger)
 	if err != nil {
 		logger.Error("failed to create kafka client", "error", err)
 		os.Exit(1)
 	}
 	defer kafkaClient.Close()
 
-	strategyService := usecases.NewStrategyService(cfg, kafkaClient, kafkaClient, logger)
+	strategyService := usecases.NewStrategyService(usecases.Config{
+		RegistrationResultTopic: env.RegistrationResultTopic,
+		RecommendationTopic:     env.RecommendationTopic,
+		HeartbeatTopic:          env.HeartbeatTopic,
+		AccountSecretKey:        env.AccountSecretKey,
+		AccountID:               env.AccountID,
+		AccountName:             env.AccountName,
+		GroupID:                 env.GroupID,
+		StrategyID:              env.StrategyID,
+		StrategyName:            env.StrategyName,
+		ServiceName:             env.ServiceName,
+	}, kafkaClient, kafkaClient, identity.UUIDGenerator{}, logger)
+	var strategyRunner ports.StrategyRunner = strategyService
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	errChan := make(chan error, 1)
 	go func() {
-		errChan <- strategyService.Run(ctx)
+		errChan <- strategyRunner.Run(ctx)
 	}()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/health", httpAdapter.HealthHandler(cfg.ServiceName, version))
+	healthService := usecases.NewHealthService(env.ServiceName, version)
+	mux.HandleFunc("/health", httpAdapter.HealthHandler(healthService))
 
 	server := &http.Server{
-		Addr:    cfg.HTTPPort,
+		Addr:    env.HTTPPort,
 		Handler: mux,
 	}
 
 	go func() {
-		logger.Info("starting http server", "port", cfg.HTTPPort)
+		logger.Info("starting http server", "port", env.HTTPPort)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Error("http server error", "error", err)
 		}

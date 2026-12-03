@@ -8,12 +8,21 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/Team-ReBOOT-Academy/Stockio/internal/config"
-	"github.com/Team-ReBOOT-Academy/Stockio/internal/domain"
+	"github.com/Team-ReBOOT-Academy/Stockio/internal/core/domain"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/sasl/scram"
 )
+
+type Config struct {
+	Brokers                   string
+	Username                  string
+	Password                  string
+	ConsumerGroupID           string
+	CandleTopic               string
+	RegistrationResultTopic   string
+	RecommendationResultTopic string
+}
 
 type Client struct {
 	producer *kgo.Client
@@ -23,15 +32,15 @@ type Client struct {
 	assigned chan map[string][]int32
 }
 
-func NewClient(cfg *config.Config, logger *slog.Logger) (*Client, error) {
+func NewClient(cfg Config, logger *slog.Logger) (*Client, error) {
 	saslOpt := kgo.SASL(scram.Auth{
-		User: cfg.KafkaUsername,
-		Pass: cfg.KafkaPassword,
+		User: cfg.Username,
+		Pass: cfg.Password,
 	}.AsSha256Mechanism())
 	tlsOpt := kgo.DialTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12})
 
 	producer, err := kgo.NewClient(
-		kgo.SeedBrokers(cfg.KafkaBrokers),
+		kgo.SeedBrokers(cfg.Brokers),
 		saslOpt,
 		tlsOpt,
 		kgo.DialTimeout(10*time.Second),
@@ -43,11 +52,11 @@ func NewClient(cfg *config.Config, logger *slog.Logger) (*Client, error) {
 
 	assigned := make(chan map[string][]int32, 1)
 	consumer, err := kgo.NewClient(
-		kgo.SeedBrokers(cfg.KafkaBrokers),
+		kgo.SeedBrokers(cfg.Brokers),
 		saslOpt,
 		tlsOpt,
 		kgo.DialTimeout(10*time.Second),
-		kgo.ConsumerGroup(cfg.KafkaGroupID),
+		kgo.ConsumerGroup(cfg.ConsumerGroupID),
 		kgo.ConsumeTopics(cfg.CandleTopic, cfg.RegistrationResultTopic, cfg.RecommendationResultTopic),
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
 		kgo.DisableAutoCommit(),
