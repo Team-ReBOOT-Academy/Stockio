@@ -24,6 +24,11 @@ type Config struct {
 	ServiceName             string
 }
 
+type candleRecommendation struct {
+	event     domain.Envelope
+	published bool
+}
+
 type StrategyService struct {
 	cfg                      Config
 	publisher                ports.EventPublisher
@@ -132,27 +137,66 @@ func (s *StrategyService) Run(ctx context.Context) error {
 		}
 	}
 	go s.heartbeatLoop(ctx)
+	recommendations := make(map[string]candleRecommendation)
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case err := <-errChan:
+		case err, ok := <-errChan:
+			if !ok {
+				errChan = nil
+				continue
+			}
 			s.logger.Error("kafka error", "error", err)
-		case env := <-msgChan:
-			if env.EventType == "market.candle.closed" {
-				s.processCandle(ctx, env)
+		case env, ok := <-msgChan:
+			if !ok {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return fmt.Errorf("kafka consumer stopped")
+			}
+			if env != nil && env.EventType == "market.candle.closed" {
+				s.processCandle(ctx, env, recommendations)
 			}
 		}
 	}
 }
 
-func (s *StrategyService) processCandle(ctx context.Context, env *domain.Envelope) {
-	var candle domain.CandlePayload
-	if err := json.Unmarshal(env.Payload, &candle); err != nil {
-		s.logger.Error("failed to unmarshal candle", "error", err)
+func (s *StrategyService) processCandle(ctx context.Context, env *domain.Envelope, recommendations map[string]candleRecommendation) {
+	started := time.Now()
+	candle, err := domain.DecodeClosedCandle(*env)
+	if err != nil {
+		s.logger.Warn("invalid candle skipped", "error", err)
 		return
 	}
 
+	recommendation, exists := recommendations[env.EventID]
+	if recommendation.published {
+		return
+	}
+	if !exists {
+		event, err := s.newHoldRecommendation(env, candle, started)
+		if err != nil {
+			s.logger.Error("failed to build HOLD recommendation", "error", err)
+			return
+		}
+		recommendation.event = event
+		recommendations[env.EventID] = recommendation
+	}
+
+	event := recommendation.event
+	if err := s.publisher.Publish(ctx, s.cfg.RecommendationTopic, event.EventID, event); err != nil {
+		s.logger.Error("failed to publish recommendation", "error", err)
+		return
+	}
+	recommendations[env.EventID] = candleRecommendation{published: true}
+	s.processedCandles.Add(1)
+	s.publishedRecommendations.Add(1)
+	s.lastProcessedSequence.Store(candle.SequenceNumber)
+	s.logger.Info("published HOLD recommendation", "ticker", candle.Instrument.Ticker, "seq", candle.SequenceNumber)
+}
+
+func (s *StrategyService) newHoldRecommendation(env *domain.Envelope, candle domain.CandlePayload, started time.Time) (domain.Envelope, error) {
 	recID := s.ids.New()
 	now := time.Now().UTC().Format(time.RFC3339)
 	causationID := env.EventID
@@ -170,18 +214,17 @@ func (s *StrategyService) processCandle(ctx context.Context, env *domain.Envelop
 		Confidence:        0.0,
 		SuggestedQuantity: 0,
 		DataQuality:       "OK",
-		Reason:            "Учебная заглушка HOLD",
-		ProcessingTimeMs:  0,
+		Reason:            "Заглушка HOLD",
+		ProcessingTimeMs:  time.Since(started).Milliseconds(),
 		Metadata:          map[string]any{},
 	}
 
 	payloadBytes, err := json.Marshal(recPayload)
 	if err != nil {
-		s.logger.Error("failed to marshal recommendation payload", "error", err)
-		return
+		return domain.Envelope{}, err
 	}
 
-	rec := domain.Envelope{
+	return domain.Envelope{
 		EventID:       recID,
 		EventType:     "strategy.recommendation.created",
 		SchemaVersion: "1.0",
@@ -190,16 +233,7 @@ func (s *StrategyService) processCandle(ctx context.Context, env *domain.Envelop
 		CausationID:   &causationID,
 		Producer:      s.cfg.ServiceName,
 		Payload:       payloadBytes,
-	}
-
-	if err := s.publisher.Publish(ctx, s.cfg.RecommendationTopic, recID, rec); err != nil {
-		s.logger.Error("failed to publish recommendation", "error", err)
-	} else {
-		s.processedCandles.Add(1)
-		s.publishedRecommendations.Add(1)
-		s.lastProcessedSequence.Store(candle.SequenceNumber)
-		s.logger.Info("published HOLD recommendation", "ticker", candle.Instrument.Ticker, "seq", candle.SequenceNumber)
-	}
+	}, nil
 }
 
 func (s *StrategyService) heartbeatLoop(ctx context.Context) {
@@ -214,7 +248,6 @@ func (s *StrategyService) heartbeatLoop(ctx context.Context) {
 			now := time.Now().UTC().Format(time.RFC3339)
 			lastSeq := s.lastProcessedSequence.Load()
 
-			// Создаем payload heartbeat
 			hbPayload := domain.HeartbeatPayload{
 				SecretKey:                   s.cfg.AccountSecretKey,
 				AccountID:                   s.cfg.AccountID,

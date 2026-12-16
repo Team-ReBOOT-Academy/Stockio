@@ -132,8 +132,8 @@ func (c *Client) StartConsuming(ctx context.Context) (<-chan *domain.Envelope, <
 					}
 				})
 				fetches.EachRecord(func(r *kgo.Record) {
-					var env domain.Envelope
-					if err := json.Unmarshal(r.Value, &env); err != nil {
+					env, err := domain.DecodeEnvelope(r.Value)
+					if err != nil {
 						select {
 						case errs <- fmt.Errorf("unmarshal error on topic %s: %w", r.Topic, err):
 						case <-ctx.Done():
