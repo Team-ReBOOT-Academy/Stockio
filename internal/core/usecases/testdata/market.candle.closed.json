@@ -1,0 +1,30 @@
+{
+  "eventId": "candle-42",
+  "eventType": "market.candle.closed",
+  "schemaVersion": "1.0",
+  "occurredAt": "2026-12-10T09:31:00Z",
+  "correlationId": "candle-chain-42",
+  "causationId": null,
+  "producer": "test-market-feed",
+  "payload": {
+    "runId": "test-run",
+    "groupId": "test-group",
+    "instrument": {
+      "ticker": "DEMO",
+      "figi": "TEST-FIGI",
+      "currency": "RUB",
+      "lotSize": 10
+    },
+    "timeframe": "1m",
+    "sequenceNumber": 42,
+    "candleTime": "2026-12-10T09:30:00Z",
+    "tradingDate": "2026-12-10",
+    "sessionPhase": "MAIN",
+    "open": "100.00",
+    "high": "105.00",
+    "low": "98.00",
+    "close": "103.00",
+    "volume": 250,
+    "isWarmup": false
+  }
+}
