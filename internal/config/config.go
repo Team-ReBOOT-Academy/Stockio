@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 )
 
 type Config struct {
@@ -11,6 +12,7 @@ type Config struct {
 	KafkaPassword             string
 	KafkaGroupID              string
 	CandleTopic               string
+	AllowOutsideSession       bool
 	RegistrationResultTopic   string
 	HeartbeatTopic            string
 	RecommendationTopic       string
@@ -28,7 +30,12 @@ type Config struct {
 }
 
 func Load() (*Config, error) {
+	allowOutside, err := strconv.ParseBool(getEnv("ALLOW_OUTSIDE_SESSION", "false"))
+	if err != nil {
+		return nil, fmt.Errorf("invalid ALLOW_OUTSIDE_SESSION: %w", err)
+	}
 	cfg := &Config{
+		AllowOutsideSession:       allowOutside,
 		KafkaBrokers:              getEnv("KAFKA_BROKERS", "omsu.7bits.it:9094"),
 		KafkaUsername:             getEnv("KAFKA_USERNAME", ""),
 		KafkaPassword:             getEnv("KAFKA_PASSWORD", ""),

@@ -3,6 +3,7 @@ package usecases_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -14,7 +15,7 @@ import (
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/core/usecases"
 )
 
-func TestStrategyPublishesOneHoldPerValidCandle(t *testing.T) {
+func TestStrategyPublishesOneWarmupHoldPerValidCandle(t *testing.T) {
 	data, err := os.ReadFile("testdata/market.candle.closed.json")
 	if err != nil {
 		t.Fatal(err)
@@ -29,6 +30,7 @@ func TestStrategyPublishesOneHoldPerValidCandle(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload["sequenceNumber"] = json.RawMessage(`43`)
+	payload["candleTime"] = json.RawMessage(`"2026-12-10T09:31:00Z"`)
 	next := candle
 	next.EventID = "candle-43"
 	next.CorrelationID = "candle-chain-43"
@@ -54,6 +56,12 @@ func TestStrategyPublishesOneHoldPerValidCandle(t *testing.T) {
 	var recommendations []domain.Envelope
 	broker := candleTestBroker{
 		messages: messages,
+		resume: func() {
+			messages <- &invalid
+			messages <- &candle
+			messages <- &candle
+			messages <- &next
+		},
 		publish: func(topic, key string, payload any) {
 			switch topic {
 			case "account.registration.request":
@@ -63,10 +71,6 @@ func TestStrategyPublishesOneHoldPerValidCandle(t *testing.T) {
 					CausationID: &request.EventID,
 					Payload:     json.RawMessage(`{"status":"REGISTERED"}`),
 				}
-				messages <- &invalid
-				messages <- &candle
-				messages <- &candle
-				messages <- &next
 			case cfg.RecommendationTopic:
 				event := payload.(domain.Envelope)
 				if key != event.EventID {
@@ -80,7 +84,7 @@ func TestStrategyPublishesOneHoldPerValidCandle(t *testing.T) {
 		},
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	service := usecases.NewStrategyService(cfg, broker, broker, identity.UUIDGenerator{}, logger)
+	service := usecases.NewStrategyService(cfg, broker, broker, identity.UUIDGenerator{}, logger, &testStore{})
 	if err := service.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +133,9 @@ func TestStrategyPublishesOneHoldPerValidCandle(t *testing.T) {
 		if reason, ok := fields["reason"].(string); !ok || reason == "" {
 			t.Errorf("reason = %v, want non-empty string", fields["reason"])
 		}
+		if metadata, ok := fields["metadata"].(map[string]any); !ok || metadata["warmup"] != true {
+			t.Errorf("metadata = %v, want explicit warmup flag", fields["metadata"])
+		}
 		if duration, ok := fields["processingTimeMs"].(float64); !ok || duration < 0 {
 			t.Errorf("processingTimeMs = %v, want non-negative number", fields["processingTimeMs"])
 		}
@@ -148,8 +155,98 @@ func TestRejectMalformedCandleEnvelope(t *testing.T) {
 	}
 }
 
+func TestStrategyPublishesCloseForConfirmedPosition(t *testing.T) {
+	cfg := usecases.Config{
+		RecommendationTopic: "strategy.recommendation.created", AccountID: "student",
+		StrategyID: "volume-dry-up-release-burenko", ServiceName: "stockio",
+	}
+	messages := make(chan *domain.Envelope, 23)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var recommendations []domain.RecommendationPayload
+	broker := candleTestBroker{
+		messages: messages,
+		resume: func() {
+			for i := 1; i <= 12; i++ {
+				messages <- strategyCandle(t, i, "100", "MAIN_SESSION")
+			}
+			messages <- strategyCandle(t, 13, "102", "MAIN_SESSION")
+		},
+		publish: func(topic, _ string, payload any) {
+			switch topic {
+			case "account.registration.request":
+				request := payload.(domain.Envelope)
+				messages <- &domain.Envelope{
+					EventType: "account.registration.result", CausationID: &request.EventID,
+					Payload: json.RawMessage(`{"status":"REGISTERED"}`),
+				}
+			case cfg.RecommendationTopic:
+				event := payload.(domain.Envelope)
+				var recommendation domain.RecommendationPayload
+				if err := json.Unmarshal(event.Payload, &recommendation); err != nil {
+					t.Fatal(err)
+				}
+				recommendations = append(recommendations, recommendation)
+				if recommendation.SequenceNumber == 13 {
+					shares := 20
+					messages <- &domain.Envelope{
+						EventType: "strategy.recommendation.result",
+						Payload: encodeJSON(t, domain.RecommendationResultPayload{
+							RecommendationID: event.EventID, SourceEventID: recommendation.SourceEventID,
+							AccountID: cfg.AccountID, StrategyID: cfg.StrategyID,
+							RunID: "run", Instrument: "DEMO", SequenceNumber: 13, Status: "ACCEPTED",
+							AccountPortfolio: &domain.AccountPortfolio{PositionQuantity: &shares},
+						}),
+					}
+					messages <- strategyCandle(t, 14, "102", "FLATTEN")
+				}
+				if recommendation.SequenceNumber == 14 {
+					cancel()
+				}
+			}
+		},
+	}
+	service := usecases.NewStrategyService(cfg, broker, broker, identity.UUIDGenerator{}, slog.New(slog.NewTextHandler(io.Discard, nil)), &testStore{})
+	if err := service.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(recommendations) != 14 {
+		t.Fatalf("published %d recommendations, want 14", len(recommendations))
+	}
+	buy, closePosition := recommendations[12], recommendations[13]
+	if buy.Signal != "BUY" || buy.SuggestedQuantity != 1 {
+		t.Errorf("unexpected opening recommendation: %+v", buy)
+	}
+	if closePosition.Signal != "SELL" || closePosition.SuggestedQuantity != 2 ||
+		closePosition.Metadata["positionEffect"] != "CLOSE" || closePosition.Metadata["targetPosition"] != float64(0) {
+		t.Errorf("unexpected closing recommendation: %+v", closePosition)
+	}
+}
+
+func strategyCandle(t *testing.T, sequence int, closePrice, phase string) *domain.Envelope {
+	t.Helper()
+	stamp := fmt.Sprintf("2026-12-10T09:%02d:00Z", sequence)
+	high, low, volume := "100.25", "99.75", int64(100)
+	if sequence > 9 && sequence <= 12 {
+		volume = 40
+	}
+	if sequence >= 13 {
+		high = "103"
+	}
+	return &domain.Envelope{
+		EventID: fmt.Sprintf("candle-%d", sequence), EventType: "market.candle.closed", SchemaVersion: "1.0",
+		OccurredAt: stamp, CorrelationID: "run", Producer: "test-feed",
+		Payload: encodeJSON(t, domain.CandlePayload{
+			RunID: "run", GroupID: "market", Timeframe: "1m", SequenceNumber: int64(sequence), CandleTime: stamp,
+			Instrument:  domain.Instrument{Ticker: "DEMO", LotSize: 10, Currency: "RUB"},
+			TradingDate: "2026-12-10", SessionPhase: phase, Open: "100", High: high, Low: low, Close: closePrice, Volume: volume,
+		}),
+	}
+}
+
 type candleTestBroker struct {
 	messages <-chan *domain.Envelope
+	resume   func()
 	publish  func(topic, key string, payload any)
 }
 
@@ -157,7 +254,9 @@ func (b candleTestBroker) StartConsuming(context.Context) (<-chan *domain.Envelo
 	return b.messages, nil
 }
 
-func (candleTestBroker) WaitForTopicAssignment(context.Context, string) error { return nil }
+func (candleTestBroker) WaitForRegistrationResults(context.Context) error { return nil }
+
+func (b candleTestBroker) ResumeMarketEvents() { b.resume() }
 
 func (b candleTestBroker) Publish(_ context.Context, topic, key string, payload any) error {
 	b.publish(topic, key, payload)

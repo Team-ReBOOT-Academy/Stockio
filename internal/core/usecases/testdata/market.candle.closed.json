@@ -19,7 +19,7 @@
     "sequenceNumber": 42,
     "candleTime": "2026-12-10T09:30:00Z",
     "tradingDate": "2026-12-10",
-    "sessionPhase": "MAIN",
+    "sessionPhase": "MAIN_SESSION",
     "open": "100.00",
     "high": "105.00",
     "low": "98.00",

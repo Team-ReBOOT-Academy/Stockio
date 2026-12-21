@@ -25,11 +25,10 @@ type Config struct {
 }
 
 type Client struct {
-	producer *kgo.Client
-	consumer *kgo.Client
-	logger   *slog.Logger
-	records  map[string]*kgo.Record
-	assigned chan map[string][]int32
+	producer          *kgo.Client
+	consumer          *kgo.Client
+	registrationReady <-chan struct{}
+	marketTopics      []string
 }
 
 func NewClient(cfg Config, logger *slog.Logger) (*Client, error) {
@@ -50,7 +49,17 @@ func NewClient(cfg Config, logger *slog.Logger) (*Client, error) {
 		return nil, fmt.Errorf("failed to create kafka producer: %w", err)
 	}
 
-	assigned := make(chan map[string][]int32, 1)
+	startup := startupOffsets{
+		registrationTopic: cfg.RegistrationResultTopic,
+		registrationReady: make(chan struct{}),
+		listEndOffsets: func(ctx context.Context, assigned map[string]map[int32]kgo.Offset) (map[string]map[int32]kgo.Offset, error) {
+			endOffsets, err := listEndOffsets(ctx, producer, assigned)
+			if err != nil {
+				logger.Warn("failed to prepare Kafka startup offsets", "error", err)
+			}
+			return endOffsets, err
+		},
+	}
 	consumer, err := kgo.NewClient(
 		kgo.SeedBrokers(cfg.Brokers),
 		saslOpt,
@@ -58,38 +67,41 @@ func NewClient(cfg Config, logger *slog.Logger) (*Client, error) {
 		kgo.DialTimeout(10*time.Second),
 		kgo.ConsumerGroup(cfg.ConsumerGroupID),
 		kgo.ConsumeTopics(cfg.CandleTopic, cfg.RegistrationResultTopic, cfg.RecommendationResultTopic),
-		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
+		kgo.ConsumeResetOffset(kgo.NewOffset().AtEnd()),
 		kgo.DisableAutoCommit(),
-		kgo.OnPartitionsAssigned(func(_ context.Context, _ *kgo.Client, partitions map[string][]int32) {
-			select {
-			case assigned <- partitions:
-			default:
-			}
-		}),
+		kgo.AdjustFetchOffsetsFn(startup.adjust),
 	)
 	if err != nil {
+		producer.Close()
 		return nil, fmt.Errorf("failed to create kafka consumer: %w", err)
 	}
 
+	var marketTopics []string
+	for _, topic := range []string{cfg.CandleTopic, cfg.RecommendationResultTopic} {
+		if topic != cfg.RegistrationResultTopic {
+			marketTopics = append(marketTopics, topic)
+		}
+	}
+	consumer.PauseFetchTopics(marketTopics...)
 	return &Client{
-		producer: producer,
-		consumer: consumer,
-		logger:   logger,
-		records:  make(map[string]*kgo.Record),
-		assigned: assigned,
+		producer:          producer,
+		consumer:          consumer,
+		registrationReady: startup.registrationReady,
+		marketTopics:      marketTopics,
 	}, nil
 }
 
-func (c *Client) WaitForTopicAssignment(ctx context.Context, topic string) error {
+func (c *Client) WaitForRegistrationResults(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case partitions := <-c.assigned:
-		if len(partitions[topic]) == 0 {
-			return fmt.Errorf("Kafka did not assign any partitions for topic %s", topic)
-		}
+	case <-c.registrationReady:
 		return nil
 	}
+}
+
+func (c *Client) ResumeMarketEvents() {
+	c.consumer.ResumeFetchTopics(c.marketTopics...)
 }
 
 func (c *Client) Publish(ctx context.Context, topic string, key string, payload any) error {
@@ -153,6 +165,6 @@ func (c *Client) StartConsuming(ctx context.Context) (<-chan *domain.Envelope, <
 }
 
 func (c *Client) Close() {
-	c.producer.Close()
 	c.consumer.Close()
+	c.producer.Close()
 }

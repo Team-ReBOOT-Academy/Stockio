@@ -1,9 +1,9 @@
 services:
-  momentum-strategy:
+  volume-dry-up-release:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: momentum-strategy
+    container_name: volume-dry-up-release
     env_file:
       - .env
     ports:

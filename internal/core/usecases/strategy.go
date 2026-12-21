@@ -12,6 +12,7 @@ import (
 )
 
 type Config struct {
+	AllowOutsideSession     bool
 	RegistrationResultTopic string
 	RecommendationTopic     string
 	HeartbeatTopic          string
@@ -24,12 +25,8 @@ type Config struct {
 	ServiceName             string
 }
 
-type candleRecommendation struct {
-	event     domain.Envelope
-	published bool
-}
-
 type StrategyService struct {
+	store                    ports.StrategyStore
 	cfg                      Config
 	publisher                ports.EventPublisher
 	consumer                 ports.EventSubscriber
@@ -39,12 +36,13 @@ type StrategyService struct {
 	instanceID               string
 	processedCandles         atomic.Int64
 	publishedRecommendations atomic.Int64
-	lastProcessedSequence    atomic.Int64
+	lastProcessedSequence    atomic.Pointer[int64]
 }
 
-func NewStrategyService(cfg Config, pub ports.EventPublisher, sub ports.EventSubscriber, ids ports.IDGenerator, logger ports.Logger) *StrategyService {
+func NewStrategyService(cfg Config, pub ports.EventPublisher, sub ports.EventSubscriber, ids ports.IDGenerator, logger ports.Logger, store ports.StrategyStore) *StrategyService {
 	return &StrategyService{
 		cfg:        cfg,
+		store:      store,
 		publisher:  pub,
 		consumer:   sub,
 		ids:        ids,
@@ -55,12 +53,20 @@ func NewStrategyService(cfg Config, pub ports.EventPublisher, sub ports.EventSub
 }
 
 func (s *StrategyService) Run(ctx context.Context) error {
+	sequence, err := s.store.LastSequence(ctx)
+	if err != nil {
+		return fmt.Errorf("restore strategy progress: %w", err)
+	}
+	s.lastProcessedSequence.Store(sequence)
+	if sequence != nil {
+		s.logger.Info("restored strategy progress", "last_sequence_number", *sequence)
+	}
 	msgChan, errChan := s.consumer.StartConsuming(ctx)
 	assignmentCtx, cancelAssignment := context.WithTimeout(ctx, 30*time.Second)
-	err := s.consumer.WaitForTopicAssignment(assignmentCtx, s.cfg.RegistrationResultTopic)
+	err = s.consumer.WaitForRegistrationResults(assignmentCtx)
 	cancelAssignment()
 	if err != nil {
-		return fmt.Errorf("wait for registration result topic assignment: %w", err)
+		return fmt.Errorf("wait for registration result reader: %w", err)
 	}
 
 	reqID := s.ids.New()
@@ -73,7 +79,7 @@ func (s *StrategyService) Run(ctx context.Context) error {
 		StrategyID:   s.cfg.StrategyID,
 		StrategyName: s.cfg.StrategyName,
 		ServiceName:  s.cfg.ServiceName,
-		Description:  "Momentum strategy service baseline",
+		Description:  "Intraday volume dry-up and range breakout",
 	}
 
 	payloadBytes, err := json.Marshal(regPayload)
@@ -119,7 +125,6 @@ func (s *StrategyService) Run(ctx context.Context) error {
 			}
 			if env.EventType == "account.registration.result" {
 				if env.CausationID == nil || *env.CausationID != reqID {
-					s.logger.Warn("ignoring registration result that does not match request", "event_id", env.EventID, "expected_causation_id", reqID)
 					continue
 				}
 				var payload domain.RegistrationResultPayload
@@ -136,12 +141,21 @@ func (s *StrategyService) Run(ctx context.Context) error {
 			}
 		}
 	}
+	s.consumer.ResumeMarketEvents()
 	go s.heartbeatLoop(ctx)
-	recommendations := make(map[string]candleRecommendation)
+	retry := time.NewTicker(5 * time.Second)
+	defer retry.Stop()
+	if err := s.publishPending(ctx); err != nil {
+		return err
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-retry.C:
+			if err := s.publishPending(ctx); err != nil && ctx.Err() == nil {
+				return err
+			}
 		case err, ok := <-errChan:
 			if !ok {
 				errChan = nil
@@ -155,48 +169,109 @@ func (s *StrategyService) Run(ctx context.Context) error {
 				}
 				return fmt.Errorf("kafka consumer stopped")
 			}
-			if env != nil && env.EventType == "market.candle.closed" {
-				s.processCandle(ctx, env, recommendations)
+			if env == nil {
+				continue
+			}
+			switch env.EventType {
+			case "market.candle.closed":
+				if err := s.processCandle(ctx, env); err != nil && ctx.Err() == nil {
+					return fmt.Errorf("process candle: %w", err)
+				}
+			case "strategy.recommendation.result":
+				if err := s.processRecommendationResult(ctx, env); err != nil && ctx.Err() == nil {
+					return fmt.Errorf("save recommendation result: %w", err)
+				}
 			}
 		}
 	}
 }
 
-func (s *StrategyService) processCandle(ctx context.Context, env *domain.Envelope, recommendations map[string]candleRecommendation) {
+func (s *StrategyService) processCandle(ctx context.Context, env *domain.Envelope) error {
 	started := time.Now()
 	candle, err := domain.DecodeClosedCandle(*env)
 	if err != nil {
 		s.logger.Warn("invalid candle skipped", "error", err)
-		return
+		return nil
 	}
 
-	recommendation, exists := recommendations[env.EventID]
-	if recommendation.published {
-		return
+	created := false
+	event, published, err := s.store.SaveCandle(ctx, *env, candle, func(state *domain.BreakoutState) (domain.Envelope, error) {
+		event, err := s.newRecommendation(env, candle, state.EvaluateWithSessionPolicy(candle, s.cfg.AllowOutsideSession), started)
+		created = err == nil
+		return event, err
+	})
+	if err != nil {
+		return err
 	}
-	if !exists {
-		event, err := s.newHoldRecommendation(env, candle, started)
-		if err != nil {
-			s.logger.Error("failed to build HOLD recommendation", "error", err)
-			return
-		}
-		recommendation.event = event
-		recommendations[env.EventID] = recommendation
+	if created {
+		s.processedCandles.Add(1)
+		sequence := candle.SequenceNumber
+		s.lastProcessedSequence.Store(&sequence)
 	}
-
-	event := recommendation.event
-	if err := s.publisher.Publish(ctx, s.cfg.RecommendationTopic, event.EventID, event); err != nil {
-		s.logger.Error("failed to publish recommendation", "error", err)
-		return
+	if published {
+		return nil
 	}
-	recommendations[env.EventID] = candleRecommendation{published: true}
-	s.processedCandles.Add(1)
-	s.publishedRecommendations.Add(1)
-	s.lastProcessedSequence.Store(candle.SequenceNumber)
-	s.logger.Info("published HOLD recommendation", "ticker", candle.Instrument.Ticker, "seq", candle.SequenceNumber)
+	_, err = s.publishSaved(ctx, event)
+	return err
 }
 
-func (s *StrategyService) newHoldRecommendation(env *domain.Envelope, candle domain.CandlePayload, started time.Time) (domain.Envelope, error) {
+func (s *StrategyService) publishPending(ctx context.Context) error {
+	events, err := s.store.Pending(ctx, 32)
+	if err != nil {
+		return fmt.Errorf("load unpublished recommendations: %w", err)
+	}
+	for _, event := range events {
+		ok, err := s.publishSaved(ctx, event)
+		if err != nil || !ok {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *StrategyService) publishSaved(ctx context.Context, event domain.Envelope) (bool, error) {
+	var payload domain.RecommendationPayload
+	if err := json.Unmarshal(event.Payload, &payload); err != nil {
+		return false, err
+	}
+	// The platform key comes from the current environment and is never persisted.
+	payload.SecretKey = s.cfg.AccountSecretKey
+	var err error
+	event.Payload, err = json.Marshal(payload)
+	if err != nil {
+		return false, err
+	}
+	if err := s.publisher.Publish(ctx, s.cfg.RecommendationTopic, event.EventID, event); err != nil {
+		s.logger.Error("failed to publish recommendation", "error", err)
+		return false, nil
+	}
+	if err := s.store.MarkPublished(ctx, event.EventID); err != nil {
+		return false, fmt.Errorf("mark recommendation published: %w", err)
+	}
+	s.publishedRecommendations.Add(1)
+	s.logger.Info("published recommendation", "signal", payload.Signal, "ticker", payload.Instrument,
+		"seq", payload.SequenceNumber, "run_id", payload.RunID, "recommendation_id", event.EventID,
+		"reason", payload.Reason, "metadata", payload.Metadata)
+	return true, nil
+}
+
+func (s *StrategyService) processRecommendationResult(ctx context.Context, env *domain.Envelope) error {
+	var result domain.RecommendationResultPayload
+	if err := json.Unmarshal(env.Payload, &result); err != nil {
+		return nil
+	}
+	if result.AccountID != s.cfg.AccountID || result.StrategyID != s.cfg.StrategyID {
+		return nil
+	}
+	matched, err := s.store.SaveResult(ctx, result)
+	if err == nil && matched {
+		s.logger.Info("received recommendation result", "recommendation_id", result.RecommendationID,
+			"status", result.Status, "ticker", result.Instrument, "seq", result.SequenceNumber, "run_id", result.RunID)
+	}
+	return err
+}
+
+func (s *StrategyService) newRecommendation(env *domain.Envelope, candle domain.CandlePayload, decision domain.StrategyDecision, started time.Time) (domain.Envelope, error) {
 	recID := s.ids.New()
 	now := time.Now().UTC().Format(time.RFC3339)
 	causationID := env.EventID
@@ -204,19 +279,18 @@ func (s *StrategyService) newHoldRecommendation(env *domain.Envelope, candle dom
 		RecommendationID:  recID,
 		SourceEventID:     env.EventID,
 		RunID:             candle.RunID,
-		SecretKey:         s.cfg.AccountSecretKey,
 		StrategyID:        s.cfg.StrategyID,
 		AccountID:         s.cfg.AccountID,
 		GroupID:           s.cfg.GroupID,
 		Instrument:        candle.Instrument.Ticker,
 		SequenceNumber:    candle.SequenceNumber,
-		Signal:            "HOLD",
-		Confidence:        0.0,
-		SuggestedQuantity: 0,
-		DataQuality:       "OK",
-		Reason:            "Заглушка HOLD",
+		Signal:            decision.Signal,
+		Confidence:        decision.Confidence,
+		SuggestedQuantity: decision.Lots,
+		DataQuality:       decision.DataQuality,
+		Reason:            decision.Reason,
 		ProcessingTimeMs:  time.Since(started).Milliseconds(),
-		Metadata:          map[string]any{},
+		Metadata:          decision.Metadata,
 	}
 
 	payloadBytes, err := json.Marshal(recPayload)
@@ -260,7 +334,7 @@ func (s *StrategyService) heartbeatLoop(ctx context.Context) {
 				SentAt:                      now,
 				ProcessedCandles:            s.processedCandles.Load(),
 				PublishedRecommendations:    s.publishedRecommendations.Load(),
-				LastProcessedSequenceNumber: &lastSeq,
+				LastProcessedSequenceNumber: lastSeq,
 				Metadata:                    map[string]any{"version": "1.0.0"},
 			}
 			payloadBytes, err := json.Marshal(hbPayload)
