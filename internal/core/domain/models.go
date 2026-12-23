@@ -78,6 +78,22 @@ type RecommendationPayload struct {
 	Metadata          map[string]any `json:"metadata"`
 }
 
+type RecommendationResultPayload struct {
+	RecommendationID string            `json:"recommendationId"`
+	SourceEventID    string            `json:"sourceEventId"`
+	AccountID        string            `json:"accountId"`
+	StrategyID       string            `json:"strategyId"`
+	RunID            string            `json:"runId"`
+	Instrument       string            `json:"instrument"`
+	SequenceNumber   int64             `json:"sequenceNumber"`
+	Status           string            `json:"recommendationStatus"`
+	AccountPortfolio *AccountPortfolio `json:"accountPortfolio"`
+}
+
+type AccountPortfolio struct {
+	PositionQuantity *int `json:"positionQuantity"`
+}
+
 type HeartbeatPayload struct {
 	SecretKey                   string         `json:"secretKey"`
 	AccountID                   string         `json:"accountId"`

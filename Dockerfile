@@ -6,11 +6,11 @@ RUN go mod download
 
 COPY . .
 
-RUN CGO_ENABLED=0 GOOS=linux go build -o /momentum-strategy ./cmd/server
+RUN CGO_ENABLED=0 GOOS=linux go build -o /volume-dry-up-release ./cmd/server
 
 FROM alpine:latest
 RUN apk --no-cache add ca-certificates tzdata wget
 WORKDIR /root/
-COPY --from=builder /momentum-strategy .
+COPY --from=builder /volume-dry-up-release .
 EXPOSE 8080
-CMD ["./momentum-strategy"]
+CMD ["./volume-dry-up-release"]

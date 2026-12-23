@@ -12,6 +12,7 @@ import (
 	httpAdapter "github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/http"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/identity"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/kafka"
+	"github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/memory"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/config"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/core/ports"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/core/usecases"
@@ -30,6 +31,8 @@ func main() {
 		os.Exit(1)
 	}
 
+	store := memory.New()
+
 	kafkaClient, err := kafka.NewClient(kafka.Config{
 		Brokers:                   env.KafkaBrokers,
 		Username:                  env.KafkaUsername,
@@ -46,6 +49,7 @@ func main() {
 	defer kafkaClient.Close()
 
 	strategyService := usecases.NewStrategyService(usecases.Config{
+		AllowOutsideSession:     env.AllowOutsideSession,
 		RegistrationResultTopic: env.RegistrationResultTopic,
 		RecommendationTopic:     env.RecommendationTopic,
 		HeartbeatTopic:          env.HeartbeatTopic,
@@ -56,7 +60,7 @@ func main() {
 		StrategyID:              env.StrategyID,
 		StrategyName:            env.StrategyName,
 		ServiceName:             env.ServiceName,
-	}, kafkaClient, kafkaClient, identity.UUIDGenerator{}, logger)
+	}, kafkaClient, kafkaClient, identity.UUIDGenerator{}, logger, store)
 	var strategyRunner ports.StrategyRunner = strategyService
 
 	ctx, cancel := context.WithCancel(context.Background())
