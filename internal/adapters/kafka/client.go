@@ -14,7 +14,13 @@ import (
 	"github.com/twmb/franz-go/pkg/sasl/scram"
 )
 
+type CheckpointStore interface {
+	Checkpoints(context.Context) ([]domain.KafkaPosition, error)
+	InitCheckpoints(context.Context, []domain.KafkaPosition) error
+}
+
 type Config struct {
+	Checkpoints               CheckpointStore
 	Brokers                   string
 	Username                  string
 	Password                  string
@@ -38,13 +44,13 @@ func NewClient(cfg Config, logger *slog.Logger) (*Client, error) {
 	}.AsSha256Mechanism())
 	tlsOpt := kgo.DialTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12})
 
-	producer, err := kgo.NewClient(
-		kgo.SeedBrokers(cfg.Brokers),
-		saslOpt,
-		tlsOpt,
-		kgo.DialTimeout(10*time.Second),
-		kgo.ProducerBatchCompression(kgo.GzipCompression()),
-	)
+	return newClient(cfg, logger, saslOpt, tlsOpt)
+}
+
+func newClient(cfg Config, logger *slog.Logger, transport ...kgo.Opt) (*Client, error) {
+	common := append([]kgo.Opt{kgo.SeedBrokers(cfg.Brokers), kgo.DialTimeout(10 * time.Second)}, transport...)
+	producerOptions := append(append([]kgo.Opt(nil), common...), kgo.ProducerBatchCompression(kgo.GzipCompression()))
+	producer, err := kgo.NewClient(producerOptions...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create kafka producer: %w", err)
 	}
@@ -52,6 +58,7 @@ func NewClient(cfg Config, logger *slog.Logger) (*Client, error) {
 	startup := startupOffsets{
 		registrationTopic: cfg.RegistrationResultTopic,
 		registrationReady: make(chan struct{}),
+		checkpoints:       cfg.Checkpoints,
 		listEndOffsets: func(ctx context.Context, assigned map[string]map[int32]kgo.Offset) (map[string]map[int32]kgo.Offset, error) {
 			endOffsets, err := listEndOffsets(ctx, producer, assigned)
 			if err != nil {
@@ -60,17 +67,19 @@ func NewClient(cfg Config, logger *slog.Logger) (*Client, error) {
 			return endOffsets, err
 		},
 	}
-	consumer, err := kgo.NewClient(
-		kgo.SeedBrokers(cfg.Brokers),
-		saslOpt,
-		tlsOpt,
-		kgo.DialTimeout(10*time.Second),
+	consumer, err := kgo.NewClient(append(common,
 		kgo.ConsumerGroup(cfg.ConsumerGroupID),
 		kgo.ConsumeTopics(cfg.CandleTopic, cfg.RegistrationResultTopic, cfg.RecommendationResultTopic),
-		kgo.ConsumeResetOffset(kgo.NewOffset().AtEnd()),
+		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
 		kgo.DisableAutoCommit(),
-		kgo.AdjustFetchOffsetsFn(startup.adjust),
-	)
+		kgo.AdjustFetchOffsetsFn(func(ctx context.Context, offsets map[string]map[int32]kgo.Offset) (map[string]map[int32]kgo.Offset, error) {
+			adjusted, err := startup.adjust(ctx, offsets)
+			if err != nil {
+				logger.Warn("failed to restore Kafka offsets", "error", err)
+			}
+			return adjusted, err
+		}),
+	)...)
 	if err != nil {
 		producer.Close()
 		return nil, fmt.Errorf("failed to create kafka consumer: %w", err)
@@ -152,6 +161,7 @@ func (c *Client) StartConsuming(ctx context.Context) (<-chan *domain.Envelope, <
 						}
 						return
 					}
+					env.Position = &domain.KafkaPosition{Topic: r.Topic, Partition: r.Partition, NextOffset: r.Offset + 1}
 					select {
 					case out <- &env:
 					case <-ctx.Done():

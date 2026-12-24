@@ -171,6 +171,9 @@ func (state *BreakoutState) ApplyResult(result RecommendationResultPayload) {
 	if result.Status == "ACCEPTED" && result.AccountPortfolio != nil && result.AccountPortfolio.PositionQuantity != nil {
 		state.Position = *result.AccountPortfolio.PositionQuantity
 		state.HasResult, state.LastResult = true, result.SequenceNumber
+		if result.SequenceNumber >= state.PendingSequence {
+			state.PendingSide = 0
+		}
 	}
 	if result.SequenceNumber == state.PendingSequence {
 		state.PendingSide = 0

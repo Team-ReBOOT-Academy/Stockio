@@ -2,7 +2,14 @@ package domain
 
 import "encoding/json"
 
+type KafkaPosition struct {
+	Topic      string
+	Partition  int32
+	NextOffset int64
+}
+
 type Envelope struct {
+	Position      *KafkaPosition  `json:"-"`
 	EventID       string          `json:"eventId"`
 	EventType     string          `json:"eventType"`
 	SchemaVersion string          `json:"schemaVersion"`
@@ -79,6 +86,7 @@ type RecommendationPayload struct {
 }
 
 type RecommendationResultPayload struct {
+	Position         *KafkaPosition    `json:"-"`
 	RecommendationID string            `json:"recommendationId"`
 	SourceEventID    string            `json:"sourceEventId"`
 	AccountID        string            `json:"accountId"`

@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Team-ReBOOT-Academy/Stockio/internal/core/domain"
+
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
 )
 
 type startupOffsets struct {
+	checkpoints       CheckpointStore
 	registrationTopic string
 	registrationReady chan struct{}
 	initial           map[string]map[int32]kgo.Offset
@@ -18,6 +21,16 @@ type startupOffsets struct {
 }
 
 func (s *startupOffsets) adjust(ctx context.Context, offsets map[string]map[int32]kgo.Offset) (map[string]map[int32]kgo.Offset, error) {
+	if s.initial == nil {
+		s.initial = make(map[string]map[int32]kgo.Offset)
+	}
+	if s.checkpoints != nil {
+		positions, err := s.checkpoints.Checkpoints(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("load Kafka checkpoints: %w", err)
+		}
+		s.restore(positions)
+	}
 	pending := make(map[string]map[int32]kgo.Offset)
 	for topic, partitions := range offsets {
 		for partition, offset := range partitions {
@@ -40,8 +53,21 @@ func (s *startupOffsets) adjust(ctx context.Context, offsets map[string]map[int3
 		if err != nil {
 			return nil, err
 		}
-		if s.initial == nil {
-			s.initial = make(map[string]map[int32]kgo.Offset)
+		if s.checkpoints != nil {
+			var initial []domain.KafkaPosition
+			for topic, partitions := range positions {
+				if topic == s.registrationTopic {
+					continue
+				}
+				for partition, offset := range partitions {
+					initial = append(initial, domain.KafkaPosition{Topic: topic, Partition: partition, NextOffset: offset.EpochOffset().Offset})
+				}
+			}
+			if len(initial) > 0 {
+				if err := s.checkpoints.InitCheckpoints(ctx, initial); err != nil {
+					return nil, fmt.Errorf("save initial Kafka checkpoints: %w", err)
+				}
+			}
 		}
 		for topic, partitions := range positions {
 			if s.initial[topic] == nil {
@@ -67,6 +93,18 @@ func (s *startupOffsets) adjust(ctx context.Context, offsets map[string]map[int3
 		close(s.registrationReady)
 	}
 	return offsets, nil
+}
+
+func (s *startupOffsets) restore(positions []domain.KafkaPosition) {
+	for _, position := range positions {
+		if position.Topic == s.registrationTopic {
+			continue
+		}
+		if s.initial[position.Topic] == nil {
+			s.initial[position.Topic] = make(map[int32]kgo.Offset)
+		}
+		s.initial[position.Topic][position.Partition] = kgo.NewOffset().At(position.NextOffset)
+	}
 }
 
 func listEndOffsets(ctx context.Context, client *kgo.Client, assigned map[string]map[int32]kgo.Offset) (map[string]map[int32]kgo.Offset, error) {

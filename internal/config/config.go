@@ -7,6 +7,7 @@ import (
 )
 
 type Config struct {
+	DatabaseURL               string
 	KafkaBrokers              string
 	KafkaUsername             string
 	KafkaPassword             string
@@ -35,6 +36,7 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("invalid ALLOW_OUTSIDE_SESSION: %w", err)
 	}
 	cfg := &Config{
+		DatabaseURL:               getEnv("DATABASE_URL", ""),
 		AllowOutsideSession:       allowOutside,
 		KafkaBrokers:              getEnv("KAFKA_BROKERS", "omsu.7bits.it:9094"),
 		KafkaUsername:             getEnv("KAFKA_USERNAME", ""),

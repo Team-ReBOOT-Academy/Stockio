@@ -15,3 +15,31 @@ services:
       timeout: 10s
       retries: 3
       start_period: 10s
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-stockio}
+      PGUSER: ${POSTGRES_USER:-stockio}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-stockio-local}
+      PGSSLMODE: disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-stockio}
+      POSTGRES_USER: ${POSTGRES_USER:-stockio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stockio-local}
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - strategy-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  strategy-postgres-data:

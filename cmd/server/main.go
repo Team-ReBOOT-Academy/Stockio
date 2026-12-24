@@ -12,7 +12,7 @@ import (
 	httpAdapter "github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/http"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/identity"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/kafka"
-	"github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/memory"
+	"github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/postgres"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/config"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/core/ports"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/core/usecases"
@@ -31,9 +31,17 @@ func main() {
 		os.Exit(1)
 	}
 
-	store := memory.New()
+	migrationCtx, cancelMigration := context.WithTimeout(context.Background(), 30*time.Second)
+	store, err := postgres.Open(migrationCtx, env.DatabaseURL, env.AccountID, env.StrategyID, env.KafkaBrokers, env.KafkaGroupID, env.CandleTopic)
+	cancelMigration()
+	if err != nil {
+		logger.Error("failed to open strategy database", "error", err)
+		os.Exit(1)
+	}
+	defer store.Close()
 
 	kafkaClient, err := kafka.NewClient(kafka.Config{
+		Checkpoints:               store,
 		Brokers:                   env.KafkaBrokers,
 		Username:                  env.KafkaUsername,
 		Password:                  env.KafkaPassword,
@@ -97,6 +105,7 @@ func main() {
 	case sig := <-sigChan:
 		logger.Info("received signal, shutting down", "signal", sig)
 		cancel()
+		<-errChan
 	}
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)

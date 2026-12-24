@@ -53,6 +53,8 @@ func NewStrategyService(cfg Config, pub ports.EventPublisher, sub ports.EventSub
 }
 
 func (s *StrategyService) Run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	sequence, err := s.store.LastSequence(ctx)
 	if err != nil {
 		return fmt.Errorf("restore strategy progress: %w", err)
@@ -143,19 +145,27 @@ func (s *StrategyService) Run(ctx context.Context) error {
 	}
 	s.consumer.ResumeMarketEvents()
 	go s.heartbeatLoop(ctx)
-	retry := time.NewTicker(5 * time.Second)
-	defer retry.Stop()
-	if err := s.publishPending(ctx); err != nil {
-		return err
-	}
+	wakePublisher := make(chan struct{}, 1)
+	wakePublisher <- struct{}{}
+	publisherDone := make(chan struct{})
+	publisherErr := make(chan error, 1)
+	go func() {
+		defer close(publisherDone)
+		publisherErr <- s.runPublisher(ctx, wakePublisher)
+	}()
+	defer func() {
+		cancel()
+		<-publisherDone
+	}()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-retry.C:
-			if err := s.publishPending(ctx); err != nil && ctx.Err() == nil {
-				return err
+		case err := <-publisherErr:
+			if ctx.Err() != nil {
+				return nil
 			}
+			return err
 		case err, ok := <-errChan:
 			if !ok {
 				errChan = nil
@@ -174,8 +184,15 @@ func (s *StrategyService) Run(ctx context.Context) error {
 			}
 			switch env.EventType {
 			case "market.candle.closed":
-				if err := s.processCandle(ctx, env); err != nil && ctx.Err() == nil {
+				pending, err := s.processCandle(ctx, env)
+				if err != nil && ctx.Err() == nil {
 					return fmt.Errorf("process candle: %w", err)
+				}
+				if pending {
+					select {
+					case wakePublisher <- struct{}{}:
+					default:
+					}
 				}
 			case "strategy.recommendation.result":
 				if err := s.processRecommendationResult(ctx, env); err != nil && ctx.Err() == nil {
@@ -186,44 +203,64 @@ func (s *StrategyService) Run(ctx context.Context) error {
 	}
 }
 
-func (s *StrategyService) processCandle(ctx context.Context, env *domain.Envelope) error {
+func (s *StrategyService) processCandle(ctx context.Context, env *domain.Envelope) (bool, error) {
 	started := time.Now()
 	candle, err := domain.DecodeClosedCandle(*env)
 	if err != nil {
 		s.logger.Warn("invalid candle skipped", "error", err)
-		return nil
+		return false, nil
 	}
 
 	created := false
-	event, published, err := s.store.SaveCandle(ctx, *env, candle, func(state *domain.BreakoutState) (domain.Envelope, error) {
+	_, published, err := s.store.SaveCandle(ctx, *env, candle, func(state *domain.BreakoutState) (domain.Envelope, error) {
 		event, err := s.newRecommendation(env, candle, state.EvaluateWithSessionPolicy(candle, s.cfg.AllowOutsideSession), started)
 		created = err == nil
 		return event, err
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	if created {
 		s.processedCandles.Add(1)
 		sequence := candle.SequenceNumber
 		s.lastProcessedSequence.Store(&sequence)
 	}
-	if published {
-		return nil
-	}
-	_, err = s.publishSaved(ctx, event)
-	return err
+	return !published, nil
 }
 
-func (s *StrategyService) publishPending(ctx context.Context) error {
-	events, err := s.store.Pending(ctx, 32)
-	if err != nil {
-		return fmt.Errorf("load unpublished recommendations: %w", err)
-	}
-	for _, event := range events {
-		ok, err := s.publishSaved(ctx, event)
-		if err != nil || !ok {
+func (s *StrategyService) runPublisher(ctx context.Context, wake <-chan struct{}) error {
+	retry := time.NewTicker(5 * time.Second)
+	defer retry.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-retry.C:
+		case <-wake:
+		}
+		if err := s.publishPending(ctx); err != nil {
 			return err
+		}
+	}
+}
+
+// Only the publisher goroutine drains the outbox. Candle processing can keep
+// saving progress while Kafka is slow or temporarily unavailable.
+func (s *StrategyService) publishPending(ctx context.Context) error {
+	const batchSize = 32
+	for ctx.Err() == nil {
+		events, err := s.store.Pending(ctx, batchSize)
+		if err != nil {
+			return fmt.Errorf("load unpublished recommendations: %w", err)
+		}
+		for _, event := range events {
+			ok, err := s.publishSaved(ctx, event)
+			if err != nil || !ok {
+				return err
+			}
+		}
+		if len(events) < batchSize {
+			return nil
 		}
 	}
 	return nil
@@ -263,6 +300,7 @@ func (s *StrategyService) processRecommendationResult(ctx context.Context, env *
 	if result.AccountID != s.cfg.AccountID || result.StrategyID != s.cfg.StrategyID {
 		return nil
 	}
+	result.Position = env.Position
 	matched, err := s.store.SaveResult(ctx, result)
 	if err == nil && matched {
 		s.logger.Info("received recommendation result", "recommendation_id", result.RecommendationID,

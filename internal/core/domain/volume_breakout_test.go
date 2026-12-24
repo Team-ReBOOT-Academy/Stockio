@@ -110,3 +110,22 @@ func TestVolumeBreakoutWarmsOutsideSessionWithoutOpening(t *testing.T) {
 		t.Fatalf("outside session after flatten produced %+v, want entries blocked", result)
 	}
 }
+
+func TestNewerPortfolioSnapshotResolvesPendingEntry(t *testing.T) {
+	state := BreakoutState{PendingSide: 1, PendingSequence: 13}
+	flat, long := 0, 10
+	state.ApplyResult(RecommendationResultPayload{
+		SequenceNumber: 14, Status: "ACCEPTED",
+		AccountPortfolio: &AccountPortfolio{PositionQuantity: &flat},
+	})
+	if state.PendingSide != 0 || state.Position != 0 || state.LastResult != 14 {
+		t.Fatalf("newer snapshot did not resolve pending entry: %+v", state)
+	}
+	state.ApplyResult(RecommendationResultPayload{
+		SequenceNumber: 13, Status: "ACCEPTED",
+		AccountPortfolio: &AccountPortfolio{PositionQuantity: &long},
+	})
+	if state.PendingSide != 0 || state.Position != 0 || state.LastResult != 14 {
+		t.Fatalf("late result overwrote newer portfolio state: %+v", state)
+	}
+}

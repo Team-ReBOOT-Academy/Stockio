@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/identity"
+	"github.com/Team-ReBOOT-Academy/Stockio/internal/adapters/memory"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/core/domain"
 	"github.com/Team-ReBOOT-Academy/Stockio/internal/core/usecases"
 )
@@ -84,7 +85,7 @@ func TestStrategyPublishesOneWarmupHoldPerValidCandle(t *testing.T) {
 		},
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	service := usecases.NewStrategyService(cfg, broker, broker, identity.UUIDGenerator{}, logger, &testStore{})
+	service := usecases.NewStrategyService(cfg, broker, broker, identity.UUIDGenerator{}, logger, memory.New())
 	if err := service.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +207,7 @@ func TestStrategyPublishesCloseForConfirmedPosition(t *testing.T) {
 			}
 		},
 	}
-	service := usecases.NewStrategyService(cfg, broker, broker, identity.UUIDGenerator{}, slog.New(slog.NewTextHandler(io.Discard, nil)), &testStore{})
+	service := usecases.NewStrategyService(cfg, broker, broker, identity.UUIDGenerator{}, slog.New(slog.NewTextHandler(io.Discard, nil)), memory.New())
 	if err := service.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
